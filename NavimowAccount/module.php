@@ -1761,6 +1761,9 @@ class NavimowAccount extends IPSModule
 
     public function ProcessMqttLifecycle(): void
     {
+        if (IPS_GetKernelRunlevel() !== KR_READY) {
+            return;
+        }
         $this->SetTimerInterval('MqttLifecycle', 0);
         $result = $this->withMqttLifecycleLock(function (): string {
             $this->processMqttLifecycleLocked();
@@ -1774,6 +1777,11 @@ class NavimowAccount extends IPSModule
 
     private function processMqttLifecycleLocked(): void
     {
+        if (($this->mqttLifecycle()['scheduledKind'] ?? '') === 'kernel-await-message') {
+            // The start notification may have been dropped under load.
+            $this->scheduleMqttKernelReconciliation();
+            return;
+        }
         if ($this->requestMqttPilotDeadlineClosureIfDue()) {
             $this->scheduleMqttPilotClosureProcessing();
             return;
@@ -2811,6 +2819,9 @@ class NavimowAccount extends IPSModule
 
     private function mqttTopology(): array
     {
+        if (IPS_GetKernelRunlevel() !== KR_READY) {
+            throw new RuntimeException('MQTT Core interfaces are not ready.');
+        }
         $receiverId = $this->ReadPropertyInteger(
             'MqttReceiverInstanceId'
         );
@@ -3996,6 +4007,10 @@ class NavimowAccount extends IPSModule
 
     private function mqttKernelReconciliationMustTakePrecedence(): bool
     {
+        // Even disabled transports may need cleanup, but not during Core creation.
+        if (IPS_GetKernelRunlevel() !== KR_READY) {
+            return true;
+        }
         if (
             !$this->ReadPropertyBoolean('EnableMqttShadow')
             || $this->ReadAttributeString('MqttOwnershipRegistry') === '{}'
@@ -4036,6 +4051,9 @@ class NavimowAccount extends IPSModule
             return;
         }
         $this->markMqttKernelReconciliationAwaitingMessage();
+        if (IPS_GetKernelRunlevel() !== KR_READY) {
+            $this->SetTimerInterval('MqttLifecycle', 60000);
+        }
     }
 
     private function mqttKernelReconciliationIsPending(): bool
@@ -4352,6 +4370,7 @@ class NavimowAccount extends IPSModule
         $lifecycle['kernelStartReconciledAt'] = 0;
         $lifecycle['scheduledKind'] = 'kernel-reconcile';
         $lifecycle['scheduledTrigger'] = '';
+        $lifecycle['disabledReadRetries'] = 0;
         $lifecycle['nextAttemptAt'] =
             $now + self::MQTT_KERNEL_RECONCILIATION_DELAY_SECONDS;
         $lifecycle = $this->resetMqttKernelCoreObservations($lifecycle);
@@ -4521,6 +4540,7 @@ class NavimowAccount extends IPSModule
     private function reconcileDisabledMqttAfterKernelStart(int $now): void
     {
         if ($this->ReadAttributeString('MqttOwnershipRegistry') !== '{}') {
+            $topology = null;
             try {
                 $topology = $this->mqttTopology();
                 $this->assertMqttOwnership($topology);
@@ -4528,6 +4548,20 @@ class NavimowAccount extends IPSModule
                     $this->disconnectOwnedMqttTransport();
                 }
             } catch (Throwable) {
+                // Retry only discovery, never an ownership failure or a partial write.
+                if ($topology === null) {
+                    $lifecycle = $this->mqttLifecycle();
+                    $attempt = $this->mqttDiagnosticInteger($lifecycle['disabledReadRetries'] ?? null);
+                    $delay = [30, 60, 120][$attempt] ?? null;
+                    if ($delay !== null) {
+                        $lifecycle['disabledReadRetries'] = $attempt + 1;
+                        $lifecycle['nextAttemptAt'] = $now + $delay;
+                        $lifecycle['lastTransitionReason'] = 'core-readiness-pending';
+                        $this->writeMqttLifecycle($lifecycle);
+                        $this->SetTimerInterval('MqttLifecycle', $delay * 1000);
+                        return;
+                    }
+                }
                 $this->appendMqttError('credential-cleanup-skipped');
                 $this->markMqttKernelReconciled($now);
                 $this->setMqttLifecycleState(

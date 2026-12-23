@@ -25,8 +25,8 @@
         {
             "source": "case-studies/navimow/distribution/NavimowAccount/module.php",
             "target": "NavimowAccount/module.php",
-            "sha256": "8987fbf42dbdc38bc45ccb035a56b166cb3d60b815aef1a99d1b18dc95b31069",
-            "bytes": 318133
+            "sha256": "6d8529795bf5658970b6c41497a3963d66ad147330bda27edc7a55670d4c9023",
+            "bytes": 319816
         },
         {
             "source": "case-studies/navimow/distribution/NavimowConfigurator/form.json",
@@ -275,7 +275,7 @@
             "bytes": 3780
         }
     ],
-    "filesetSha256": "5c051fa8b62b4591139074b65a74d346a3f3e0b045020e89dd1602baead2085e",
+    "filesetSha256": "b257a9be9db0ef4bb6ead2ad0bf2a01fc1217654101f386043bcd8f962f25725",
     "builderVersion": "1.0.0",
     "license": {
         "identifier": "PolyForm-Noncommercial-1.0.0",
