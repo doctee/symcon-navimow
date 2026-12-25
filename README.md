@@ -172,6 +172,20 @@ OAuth credentials are installation-specific. Do not publish or share:
 If authentication fails, re-run the supervised authorization flow before
 testing commands.
 
+## Seasonal status for local scripts
+
+`NAVAC_GetSeasonStatus($accountID, $stateID)` reads the season state already
+configured on the account. It does not poll the mower or change timers.
+The JSON response exposes only `mode`, `since`, `applied`, `commandsAllowed`
+and `label`. A missing, mismatched or invalid source returns `{}`, including
+when no season variable is configured. This does not change the default
+behavior of existing installations without seasonal control.
+
+Only a strict boolean `true` for `commandsAllowed` permits a seasonal automation
+to proceed to its other checks. Treat missing functions, exceptions and
+malformed responses as blocked. Winter, commissioning and incomplete changes
+never permit commands. Do not cache a permit across transitions.
+
 ## Safe Command Use
 
 Pause, Resume and Dock are the only enabled mower commands.

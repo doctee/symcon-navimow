@@ -519,6 +519,27 @@ class NavimowAccount extends IPSModule
         );
     }
 
+    // Installation scripts must match the configured source. The optional
+    // unconfigured fallback inside the module is never a command permit here.
+    public function GetSeasonStatus(int $StateID): string
+    {
+        $reference = $this->ReadPropertyString('SeasonStateVariable');
+        if ($StateID <= 0 || $reference !== (string) $StateID) {
+            return '{}';
+        }
+        $state = Navimow\SeasonState::read($reference);
+        if ($state['mode'] === 'unknown') {
+            return '{}';
+        }
+        return json_encode([
+            'mode' => $state['mode'],
+            'since' => $state['since'],
+            'applied' => $state['applied'],
+            'commandsAllowed' => Navimow\SeasonState::allowsCommands($state),
+            'label' => Navimow\SeasonState::label($state),
+        ], JSON_THROW_ON_ERROR);
+    }
+
     public function PollReadOnlyStatus(): void
     {
         if (
